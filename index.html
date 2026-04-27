@@ -1,0 +1,1011 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Save the Princess: Possessive Adjectives Maze (拯救公主)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 隱藏滾動條，禁止觸控 */
+        body {
+            touch-action: none;
+            overflow: hidden;
+            background-color: #1a202c; 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        
+        #gameCanvas {
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+            background-color: #000;
+        }
+
+        /* 虛擬搖桿按鈕樣式 */
+        .dpad-btn {
+            width: 60px;
+            height: 60px;
+            background: rgba(255, 255, 255, 0.2);
+            border: 2px solid rgba(255, 255, 255, 0.5);
+            border-radius: 12px;
+            color: white;
+            font-size: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            backdrop-filter: blur(4px);
+        }
+        .dpad-btn:active, .dpad-btn.active {
+            background: rgba(255, 255, 255, 0.5);
+            transform: scale(0.95);
+        }
+
+        /* 彈出視窗動畫 */
+        @keyframes popIn {
+            from { transform: scale(0.8); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+        }
+        .modal-animate {
+            animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+        
+        /* 倒數動畫 */
+        @keyframes pingScale {
+            0% { transform: scale(0.5); opacity: 0; }
+            50% { transform: scale(1.2); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .ping-animate {
+            animation: pingScale 0.5s ease-out forwards;
+        }
+
+        /* 連線按鈕過渡效果 */
+        .match-btn {
+            transition: all 0.2s ease-in-out;
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col items-center justify-center relative">
+
+    <!-- 頂部狀態欄 -->
+    <div class="absolute top-0 left-0 w-full p-4 flex justify-between items-center text-white z-10 max-w-2xl mx-auto">
+        <div class="text-xl font-bold bg-gray-800/80 px-4 py-2 rounded-full">
+            Level (關卡): <span id="level-display">1</span>
+        </div>
+        <div id="objective-display" class="text-lg font-bold text-yellow-300 bg-gray-800/80 px-4 py-2 rounded-full shadow text-center flex-1 mx-4">
+            Mission: Waiting to start... (等待開始...)
+        </div>
+        <div class="text-xl font-bold bg-gray-800/80 px-4 py-2 rounded-full flex items-center gap-1">
+            Lives (生命): <span id="lives-display">❤️❤️❤️❤️❤️</span>
+        </div>
+    </div>
+
+    <!-- 遊戲畫布 -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 右下角 D-Pad (虛擬搖桿) -->
+    <div class="fixed bottom-8 right-8 grid grid-cols-3 gap-2 z-50">
+        <div></div>
+        <div class="dpad-btn" id="btn-up">▲</div>
+        <div></div>
+        <div class="dpad-btn" id="btn-left">◀</div>
+        <div class="dpad-btn" id="btn-down">▼</div>
+        <div class="dpad-btn" id="btn-right">▶</div>
+    </div>
+
+    <!-- 常駐題目列 (顯示在遊戲下方) -->
+    <div id="bottom-question-bar" class="hidden fixed bottom-4 left-4 z-40 bg-purple-900 text-white p-3 md:p-4 rounded-xl border-2 border-purple-400 shadow-lg max-w-[55%] pointer-events-none transition-opacity duration-500">
+        <div class="text-xs md:text-sm text-pink-300 font-bold mb-1">👸 Princess's Question (公主的題目):</div>
+        <div id="persistent-question-text" class="text-base md:text-xl font-mono font-bold">I am doing _____ homework.</div>
+    </div>
+
+    <!-- UI 覆蓋層 -->
+    <div id="ui-layer" class="fixed inset-0 bg-black/70 flex items-center justify-center z-50 flex-col p-4">
+        
+        <!-- 開始畫面 -->
+        <div id="start-screen" class="bg-blue-900 text-white p-8 rounded-2xl border-4 border-blue-400 max-w-md w-full text-center modal-animate">
+            <h1 class="text-3xl font-bold mb-4 text-yellow-300">🤴 Save the Princess 🏰</h1>
+            <p class="mb-4 text-lg">Learn Possessive Adjectives<br><span class="text-sm">(學習所有格形容詞)</span></p>
+            <div class="text-left mb-6 space-y-2 text-sm bg-blue-950 p-4 rounded-lg">
+                <p>1. Tap arrows to move the prince 🤴.<br><span class="text-gray-400">(點擊方向鍵移動王子)</span></p>
+                <p>2. Avoid the ghosts 👻! <span class="text-red-400 font-bold">They will chase you.</span><br><span class="text-gray-400">(避開會追蹤你的幽靈！)</span></p>
+                <p>3. Read the question from the princess 👸 carefully.<br><span class="text-gray-400">(看清楚公主給的題目)</span></p>
+                <p>4. Find the correct key 🗝️ and go to the cell to save her!<br><span class="text-gray-400">(找出正確的鑰匙走到牢房救出公主！)</span></p>
+                <p class="text-yellow-400 font-bold mt-2">Goal: Clear 8 levels + Final Match Challenge to win!<br>(目標：通過 8 關並完成最終連線挑戰即可破關！)</p>
+            </div>
+            <button id="start-btn" class="bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-8 rounded-full text-xl shadow-lg transition transform hover:scale-105 w-full">
+                Start Game (開始遊戲)
+            </button>
+        </div>
+
+        <!-- 321 倒數畫面 -->
+        <div id="countdown-screen" class="hidden text-white font-bold text-9xl text-yellow-400 drop-shadow-[0_0_15px_rgba(255,215,0,0.8)]">
+            3
+        </div>
+
+        <!-- 公主問題彈出視窗 (自動隱藏) -->
+        <div id="question-screen" class="hidden bg-purple-900 text-white p-8 rounded-2xl border-4 border-purple-400 max-w-md w-full text-center">
+            <div class="text-6xl mb-4">👸💬</div>
+            <h2 class="text-xl font-bold mb-2 text-pink-300">Please find the correct key for me!<br><span class="text-sm">(請幫我找到正確的鑰匙！)</span></h2>
+            <p id="popup-question-text" class="text-2xl mb-2 bg-purple-950 p-4 rounded-lg font-mono">I am doing _____ homework.</p>
+        </div>
+
+        <!-- 遊戲結束/過關畫面 -->
+        <div id="result-screen" class="hidden bg-gray-800 text-white p-8 rounded-2xl border-4 border-gray-500 max-w-md w-full text-center">
+            <h1 id="result-title" class="text-4xl font-bold mb-4">Game Over</h1>
+            <p id="result-message" class="text-xl mb-6 text-left whitespace-pre-line">You were caught by a ghost!</p>
+            <button id="restart-btn" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-8 rounded-full text-xl shadow-lg w-full">
+                Try Again (再試一次)
+            </button>
+        </div>
+
+        <!-- 終極連線挑戰畫面 -->
+        <div id="matching-screen" class="hidden bg-indigo-900 text-white p-6 md:p-8 rounded-2xl border-4 border-indigo-400 max-w-2xl w-full text-center relative">
+            <h2 class="text-3xl font-bold mb-2 text-yellow-300">Final Challenge!</h2>
+            <p class="mb-6 text-lg">Match the Pronouns to the correct Adjectives.<br><span class="text-sm text-indigo-200">(請將左右兩邊正確的字詞連線配對)</span></p>
+            
+            <div id="matching-container" class="flex justify-between relative px-4 py-2 min-h-[350px]">
+                <!-- SVG 用於繪製連線 -->
+                <svg id="matching-lines" class="absolute inset-0 w-full h-full pointer-events-none"></svg>
+                
+                <!-- 左側按鈕區 -->
+                <div id="left-col" class="flex flex-col gap-3 z-10 w-24 md:w-32"></div>
+                
+                <!-- 右側按鈕區 -->
+                <div id="right-col" class="flex flex-col gap-3 z-10 w-24 md:w-32"></div>
+            </div>
+        </div>
+
+        <!-- 遊戲通關畫面 -->
+        <div id="victory-screen" class="hidden bg-yellow-600 text-white p-8 rounded-2xl border-4 border-yellow-300 max-w-md w-full text-center">
+            <div class="text-6xl mb-4">🏆</div>
+            <h1 class="text-4xl font-bold mb-4 text-yellow-200">Congratulations! (恭喜過關！)</h1>
+            <p class="text-xl mb-6">You cleared 8 levels, mastered Possessive Adjectives, and saved the princess!<br><br><span class="text-base text-yellow-100">(你成功通過了所有考驗，並救出了公主！)</span></p>
+            <button id="play-again-btn" class="bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-8 rounded-full text-xl shadow-lg transition transform hover:scale-105 w-full">
+                Play Again (重新遊玩)
+            </button>
+        </div>
+
+    </div>
+
+<script>
+// 題目庫 (Possessive Adjectives)
+const questionBank = [
+    { q: "<span class='text-yellow-300 font-bold underline'>I</span> have a lot of homework today. I am doing _______ homework.", a: "my" },
+    { q: "<span class='text-yellow-300 font-bold underline'>My brother and I</span> share a room. We tidy _______ room every day.", a: "our" },
+    { q: "<span class='text-yellow-300 font-bold underline'>Mr and Mrs Chan</span> are our neighbours. They have a daughter. ________ daughter is my classmate, Fiona.", a: "their" },
+    { q: "<span class='text-yellow-300 font-bold underline'>The cat</span> is very hungry. It is eating _______ dinner right now. Don't disturb it.", a: "its" },
+    { q: "It is cold outside. <span class='text-yellow-300 font-bold underline'>You</span> should wear _______ jacket today.", a: "your" },
+    { q: "<span class='text-yellow-300 font-bold underline'>My mum</span> can cook very well. I love eating _________ dishes.", a: "her" },
+    { q: "<span class='text-yellow-300 font-bold underline'>Tom</span> is my best friend. ________ birthday is on 19th December.", a: "His" },
+    { q: "<span class='text-yellow-300 font-bold underline'>I</span> have a new bag. I bring ______ bag to school every day.", a: "my" },
+    { q: "<span class='text-yellow-300 font-bold underline'>You</span> are a very good student. ________ test marks are always high.", a: "Your" },
+    { q: "<span class='text-yellow-300 font-bold underline'>Peter</span> loves sports. He plays basketball with _______ friends every weekend.", a: "his" },
+    { q: "<span class='text-yellow-300 font-bold underline'>Jenny</span> is very thirsty. She is drinking _______ apple juice now.", a: "her" },
+    { q: "Look at the cute <span class='text-yellow-300 font-bold underline'>dog</span>! It is playing with _______ ball happily.", a: "its" },
+    { q: "<span class='text-yellow-300 font-bold underline'>My friends and I</span> are in the library. We are reading _______ books.", a: "our" },
+    { q: "<span class='text-yellow-300 font-bold underline'>The boys</span> are in the park. They are riding _______ bicycles.", a: "their" },
+    { q: "<span class='text-yellow-300 font-bold underline'>Mr Lee</span> is an English teacher. ________ students like him very much.", a: "His" },
+    { q: "<span class='text-yellow-300 font-bold underline'>Mary</span> loves pop music. ________ favourite singer is Taylor Swift.", a: "Her" },
+    { q: "<span class='text-yellow-300 font-bold underline'>My parents</span> are not at home. ________ car is not in the car park.", a: "Their" }
+];
+
+const allOptions = ["my", "your", "our", "their", "his", "her", "its", "His", "Her", "Their", "Your"];
+
+// 迷宮地圖配置 (13x13 網格)
+const mapGrid = [
+    [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+    [1, 0, 0, 0, 0, 1, 2, 1, 0, 0, 0, 0, 1], // 上方的專屬鑰匙房 (1,6)
+    [1, 0, 1, 1, 0, 0, 0, 0, 0, 1, 1, 0, 1],
+    [1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 1, 0, 1],
+    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1], // 超寬的橫向主通道
+    [1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 1], 
+    [1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1], // 左右專屬鑰匙房 (6,1) 與 (6,11)
+    [1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 1],
+    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1], // 超寬的橫向主通道
+    [1, 0, 0, 1, 1, 0, 1, 0, 1, 1, 0, 0, 1],
+    [1, 0, 0, 1, 1, 0, 0, 0, 1, 1, 0, 0, 1],
+    [1, 1, 2, 1, 1, 1, 0, 1, 1, 1, 2, 1, 1], // 下方專屬鑰匙房 (11,2)、(11,10) 及公主 (11,6)
+    [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+];
+
+const ROWS = mapGrid.length;
+const COLS = mapGrid[0].length;
+
+// 全域變數
+let canvas, ctx;
+let tileSize = 0;
+let gameState = 'START'; // START, PRE_START, FIND_KEY, RETURN_TO_PRINCESS, MATCHING_GAME, GAME_OVER, LEVEL_CLEAR
+let level = 1;
+let lives = 5;
+let currentQuestion = null;
+let animationId;
+let lastTime = 0;
+let hasKey = false;
+let currentKeyText = "";
+let currentSequenceId = 0;
+let availableQuestions = [];
+let playerBlinkEndTime = 0; 
+const apiKey = "";
+
+// 連線遊戲變數
+const matchPairsDict = { "I":"my", "You":"your", "We":"our", "They":"their", "He":"his", "She":"her", "It":"its" };
+const leftMatchItems = ["I", "You", "We", "They", "He", "She", "It"];
+const rightMatchItems = ["my", "your", "our", "their", "his", "her", "its"];
+let selectedLeftBtn = null;
+let selectedRightBtn = null;
+let matchedCount = 0;
+
+// 實體定義
+let player = { r: 1, c: 1, px: 0, py: 0 };
+let princess = { r: 11, c: 6, px: 0, py: 0, active: true };
+let ghosts = [];
+let keys = []; 
+
+const DIRS = {
+    'UP': { dr: -1, dc: 0 },
+    'DOWN': { dr: 1, dc: 0 },
+    'LEFT': { dr: 0, dc: -1 },
+    'RIGHT': { dr: 0, dc: 1 },
+    'STOP': { dr: 0, dc: 0 }
+};
+
+window.onload = () => {
+    canvas = document.getElementById('gameCanvas');
+    ctx = canvas.getContext('2d');
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
+    setupControls();
+    setupUI();
+    
+    player.px = player.c * tileSize;
+    player.py = player.r * tileSize;
+    drawAll();
+};
+
+function resizeCanvas() {
+    const maxSize = Math.min(window.innerWidth * 0.95, window.innerHeight * 0.7);
+    canvas.width = maxSize;
+    canvas.height = maxSize;
+    tileSize = maxSize / COLS;
+    
+    if (gameState !== 'START' && gameState !== 'MATCHING_GAME') {
+        player.px = player.c * tileSize;
+        player.py = player.r * tileSize;
+        princess.px = princess.c * tileSize;
+        princess.py = princess.r * tileSize;
+        
+        ghosts.forEach(g => { g.px = g.c * tileSize; g.py = g.r * tileSize; });
+        keys.forEach(k => { k.px = k.c * tileSize; k.py = k.r * tileSize; });
+        drawAll();
+    }
+}
+
+function setupUI() {
+    document.getElementById('start-btn').addEventListener('click', () => {
+        document.getElementById('ui-layer').classList.add('hidden');
+        document.getElementById('start-screen').classList.add('hidden');
+        startNewGame();
+    });
+
+    document.getElementById('restart-btn').addEventListener('click', () => {
+        document.getElementById('ui-layer').classList.add('hidden');
+        document.getElementById('result-screen').classList.add('hidden');
+        if (lives > 0) resetLevel(false); 
+        else startNewGame(); 
+    });
+    
+    document.getElementById('play-again-btn').addEventListener('click', () => {
+        document.getElementById('ui-layer').classList.add('hidden');
+        document.getElementById('victory-screen').classList.add('hidden');
+        startNewGame();
+    });
+}
+
+function updateHUD() {
+    document.getElementById('level-display').innerText = level;
+    document.getElementById('lives-display').innerText = "❤️".repeat(lives);
+}
+
+function updateObjectiveText() {
+    const objDisplay = document.getElementById('objective-display');
+    if (gameState === 'PRE_START') {
+        objDisplay.innerText = `Ready... (準備中...)`;
+        objDisplay.className = "text-lg font-bold text-gray-300 bg-gray-800/80 px-4 py-2 rounded-full shadow text-center flex-1 mx-4";
+    } else if (gameState === 'FIND_KEY') {
+        objDisplay.innerText = `Mission: Find the correct key 🗝️ (找出正確答案的鑰匙)`;
+        objDisplay.className = "text-lg font-bold text-green-300 bg-gray-800/80 px-4 py-2 rounded-full shadow text-center flex-1 mx-4 animate-pulse";
+    } else if (gameState === 'RETURN_TO_PRINCESS') {
+        objDisplay.innerText = `Mission: Bring the key to the princess 🏰 (帶著鑰匙去救公主)`;
+        objDisplay.className = "text-lg font-bold text-yellow-300 bg-gray-800/80 px-4 py-2 rounded-full shadow text-center flex-1 mx-4 animate-pulse";
+    } else if (gameState === 'MATCHING_GAME') {
+        objDisplay.innerText = `Final Mission: Connect the pairs! (連線配對)`;
+        objDisplay.className = "text-lg font-bold text-purple-300 bg-gray-800/80 px-4 py-2 rounded-full shadow text-center flex-1 mx-4 animate-pulse";
+    }
+}
+
+function getRandomEmptyCell() {
+    let emptyCells = [];
+    for (let r = 1; r < ROWS - 1; r++) {
+        for (let c = 1; c < COLS - 1; c++) {
+            if (mapGrid[r][c] === 0 && !(r === 11 && c === 6)) {
+                emptyCells.push({r, c});
+            }
+        }
+    }
+    return emptyCells[Math.floor(Math.random() * emptyCells.length)];
+}
+
+function startNewGame() {
+    level = 1;
+    lives = 5; // 修改為 5 條命
+    availableQuestions = [...questionBank].sort(() => 0.5 - Math.random());
+    resetLevel(true);
+    
+    lastTime = performance.now();
+    cancelAnimationFrame(animationId);
+    animationId = requestAnimationFrame(gameLoop);
+}
+
+function resetLevel(newQuestion = true) {
+    updateHUD();
+    
+    player = { r: 1, c: 1, px: 1 * tileSize, py: 1 * tileSize };
+    hasKey = false;
+    currentKeyText = "";
+    playerBlinkEndTime = 0; 
+    princess = { r: 11, c: 6, px: 6 * tileSize, py: 11 * tileSize, active: true };
+
+    if (newQuestion) {
+        currentQuestion = availableQuestions.pop();
+        document.getElementById('persistent-question-text').innerHTML = currentQuestion.q;
+        document.getElementById('popup-question-text').innerHTML = currentQuestion.q;
+        
+        let wrongOptions = allOptions.filter(opt => opt.toLowerCase() !== currentQuestion.a.toLowerCase());
+        wrongOptions.sort(() => 0.5 - Math.random());
+        let selectedOptions = wrongOptions.slice(0, 4);
+        selectedOptions.push(currentQuestion.a);
+        selectedOptions.sort(() => 0.5 - Math.random());
+
+        let keySpots = [];
+        for (let r = 0; r < ROWS; r++) {
+            for (let c = 0; c < COLS; c++) {
+                if (mapGrid[r][c] === 2) {
+                    keySpots.push({r, c});
+                }
+            }
+        }
+        keySpots.sort(() => 0.5 - Math.random());
+
+        keys = [];
+        selectedOptions.forEach((opt, index) => {
+            let cell = keySpots[index];
+            keys.push({
+                r: cell.r, c: cell.c, px: cell.c * tileSize, py: cell.r * tileSize,
+                text: opt, isCorrect: opt.toLowerCase() === currentQuestion.a.toLowerCase(), active: true
+            });
+        });
+    } else {
+        if (!hasKey) keys.forEach(k => k.active = true);
+    }
+
+    ghosts = [];
+    for (let i = 0; i < 2; i++) {
+        let ghostCell;
+        do { ghostCell = getRandomEmptyCell(); } while (Math.abs(ghostCell.r - player.r) + Math.abs(ghostCell.c - player.c) < 5);
+
+        // 限制難度最高到第 6 關的程度
+        let difficultyLevel = Math.min(level, 6);
+
+        ghosts.push({
+            r: ghostCell.r, c: ghostCell.c,
+            px: ghostCell.c * tileSize, py: ghostCell.r * tileSize,
+            moveTimer: 0, 
+            moveInterval: Math.max(0.3, 0.8 - (difficultyLevel * 0.05)), 
+            lastDir: ''
+        });
+    }
+
+    startLevelSequence();
+}
+
+async function startLevelSequence() {
+    gameState = 'PRE_START';
+    updateObjectiveText();
+    
+    document.getElementById('bottom-question-bar').classList.add('hidden');
+    
+    const uiLayer = document.getElementById('ui-layer');
+    const cdScreen = document.getElementById('countdown-screen');
+    const qScreen = document.getElementById('question-screen');
+    
+    uiLayer.classList.remove('hidden');
+    cdScreen.classList.remove('hidden');
+    qScreen.classList.add('hidden');
+    
+    const seqId = ++currentSequenceId;
+
+    for (let i = 3; i > 0; i--) {
+        if (seqId !== currentSequenceId) return; 
+        cdScreen.innerText = i;
+        cdScreen.classList.remove('ping-animate');
+        void cdScreen.offsetWidth; 
+        cdScreen.classList.add('ping-animate');
+        await new Promise(r => setTimeout(r, 800));
+    }
+    
+    if (seqId !== currentSequenceId) return;
+    
+    cdScreen.classList.add('hidden');
+    qScreen.classList.remove('hidden');
+    qScreen.classList.add('modal-animate');
+    
+    await new Promise(r => setTimeout(r, 4000));
+    if (seqId !== currentSequenceId) return;
+    
+    qScreen.classList.add('hidden');
+    uiLayer.classList.add('hidden');
+    
+    document.getElementById('bottom-question-bar').classList.remove('hidden');
+    
+    gameState = hasKey ? 'RETURN_TO_PRINCESS' : 'FIND_KEY';
+    updateObjectiveText();
+    
+    playerBlinkEndTime = Date.now() + 3000;
+}
+
+// ---------------- 連線遊戲邏輯 ----------------
+function initMatchingGame() {
+    gameState = 'MATCHING_GAME';
+    updateObjectiveText();
+    document.getElementById('bottom-question-bar').classList.add('hidden');
+    
+    const uiLayer = document.getElementById('ui-layer');
+    const matchingScreen = document.getElementById('matching-screen');
+    const leftCol = document.getElementById('left-col');
+    const rightCol = document.getElementById('right-col');
+    const svgLines = document.getElementById('matching-lines');
+    
+    uiLayer.classList.remove('hidden');
+    matchingScreen.classList.remove('hidden');
+    matchingScreen.classList.add('modal-animate');
+    
+    leftCol.innerHTML = '';
+    rightCol.innerHTML = '';
+    svgLines.innerHTML = '';
+    selectedLeftBtn = null;
+    selectedRightBtn = null;
+    matchedCount = 0;
+    
+    // 依序產生左邊 (固定)
+    leftMatchItems.forEach(item => {
+        let btn = document.createElement('button');
+        btn.innerText = item;
+        btn.className = 'match-btn left-btn bg-blue-600 text-white hover:bg-blue-500 text-lg md:text-xl font-bold py-3 px-4 rounded-xl shadow-lg border-2 border-blue-400';
+        btn.dataset.val = item;
+        btn.onclick = () => handleMatchClick('left', btn);
+        leftCol.appendChild(btn);
+    });
+    
+    // 隨機打亂產生右邊
+    let shuffledRight = [...rightMatchItems].sort(() => 0.5 - Math.random());
+    shuffledRight.forEach(item => {
+        let btn = document.createElement('button');
+        btn.innerText = item;
+        btn.className = 'match-btn right-btn bg-pink-600 text-white hover:bg-pink-500 text-lg md:text-xl font-bold py-3 px-4 rounded-xl shadow-lg border-2 border-pink-400';
+        btn.dataset.val = item;
+        btn.onclick = () => handleMatchClick('right', btn);
+        rightCol.appendChild(btn);
+    });
+}
+
+function handleMatchClick(side, btn) {
+    if (btn.classList.contains('matched')) return; // 已配對的不可再點
+    
+    if (side === 'left') {
+        if (selectedLeftBtn) selectedLeftBtn.classList.remove('ring-4', 'ring-yellow-400', 'scale-105');
+        selectedLeftBtn = btn;
+        selectedLeftBtn.classList.add('ring-4', 'ring-yellow-400', 'scale-105');
+    } else {
+        if (selectedRightBtn) selectedRightBtn.classList.remove('ring-4', 'ring-yellow-400', 'scale-105');
+        selectedRightBtn = btn;
+        selectedRightBtn.classList.add('ring-4', 'ring-yellow-400', 'scale-105');
+    }
+    
+    if (selectedLeftBtn && selectedRightBtn) {
+        checkMatchPair();
+    }
+}
+
+function checkMatchPair() {
+    let leftVal = selectedLeftBtn.dataset.val;
+    let rightVal = selectedRightBtn.dataset.val;
+    
+    if (matchPairsDict[leftVal] === rightVal) {
+        // 配對成功！
+        selectedLeftBtn.classList.remove('ring-4', 'ring-yellow-400', 'scale-105', 'bg-blue-600', 'hover:bg-blue-500');
+        selectedLeftBtn.classList.add('bg-green-500', 'border-green-400', 'matched', 'cursor-default', 'opacity-80');
+        
+        selectedRightBtn.classList.remove('ring-4', 'ring-yellow-400', 'scale-105', 'bg-pink-600', 'hover:bg-pink-500');
+        selectedRightBtn.classList.add('bg-green-500', 'border-green-400', 'matched', 'cursor-default', 'opacity-80');
+        
+        drawLine(selectedLeftBtn, selectedRightBtn);
+        
+        selectedLeftBtn = null;
+        selectedRightBtn = null;
+        matchedCount++;
+        
+        if (matchedCount === 7) {
+            // 全部連線完成，延遲一下顯示大勝利畫面
+            setTimeout(() => {
+                document.getElementById('matching-screen').classList.add('hidden');
+                const victoryScreen = document.getElementById('victory-screen');
+                victoryScreen.classList.remove('hidden');
+                victoryScreen.classList.add('modal-animate');
+            }, 1200);
+        }
+    } else {
+        // 配對失敗，閃爍紅光
+        let tempL = selectedLeftBtn;
+        let tempR = selectedRightBtn;
+        
+        tempL.classList.remove('ring-4', 'ring-yellow-400');
+        tempL.classList.add('bg-red-500', 'border-red-400');
+        tempR.classList.remove('ring-4', 'ring-yellow-400');
+        tempR.classList.add('bg-red-500', 'border-red-400');
+        
+        selectedLeftBtn = null;
+        selectedRightBtn = null;
+        
+        setTimeout(() => {
+            tempL.classList.remove('bg-red-500', 'border-red-400', 'scale-105');
+            tempL.classList.add('bg-blue-600');
+            tempR.classList.remove('bg-red-500', 'border-red-400', 'scale-105');
+            tempR.classList.add('bg-pink-600');
+        }, 500);
+    }
+}
+
+function drawLine(btn1, btn2) {
+    const svg = document.getElementById('matching-lines');
+    const container = document.getElementById('matching-container');
+    
+    // 計算按鈕中心點相對於 SVG 容器的坐標
+    const rect1 = btn1.getBoundingClientRect();
+    const rect2 = btn2.getBoundingClientRect();
+    const contRect = container.getBoundingClientRect();
+    
+    const x1 = rect1.right - contRect.left;
+    const y1 = rect1.top + (rect1.height / 2) - contRect.top;
+    const x2 = rect2.left - contRect.left;
+    const y2 = rect2.top + (rect2.height / 2) - contRect.top;
+    
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', x1);
+    line.setAttribute('y1', y1);
+    line.setAttribute('x2', x2);
+    line.setAttribute('y2', y2);
+    line.setAttribute('stroke', '#4ade80'); // Tailwind green-400
+    line.setAttribute('stroke-width', '4');
+    line.setAttribute('stroke-dasharray', '1000');
+    line.setAttribute('stroke-dashoffset', '1000');
+    
+    // 加入連線動畫
+    let style = document.createElement('style');
+    style.innerHTML = `
+        @keyframes drawLineAnim {
+            to { stroke-dashoffset: 0; }
+        }
+    `;
+    document.head.appendChild(style);
+    line.style.animation = "drawLineAnim 0.3s forwards ease-in-out";
+    
+    svg.appendChild(line);
+}
+// ---------------------------------------------
+
+// 控制邏輯
+function setupControls() {
+    const movePlayer = (dir) => {
+        if (gameState !== 'FIND_KEY' && gameState !== 'RETURN_TO_PRINCESS') return;
+        
+        let nextR = player.r + DIRS[dir].dr;
+        let nextC = player.c + DIRS[dir].dc;
+        
+        if (!isWall(nextR, nextC)) {
+            player.r = nextR;
+            player.c = nextC;
+            checkCollisions(); 
+        }
+    };
+
+    window.addEventListener('keydown', (e) => {
+        if (e.repeat) return; 
+        switch(e.key) {
+            case 'ArrowUp': case 'w': movePlayer('UP'); break;
+            case 'ArrowDown': case 's': movePlayer('DOWN'); break;
+            case 'ArrowLeft': case 'a': movePlayer('LEFT'); break;
+            case 'ArrowRight': case 'd': movePlayer('RIGHT'); break;
+        }
+    });
+
+    const bindBtn = (id, dir) => {
+        const btn = document.getElementById(id);
+        const trigger = (e) => {
+            e.preventDefault(); 
+            movePlayer(dir);
+            btn.classList.add('bg-gray-500');
+            setTimeout(()=> btn.classList.remove('bg-gray-500'), 150);
+        };
+        btn.addEventListener('touchstart', trigger, {passive: false});
+        btn.addEventListener('mousedown', trigger);
+    };
+
+    bindBtn('btn-up', 'UP');
+    bindBtn('btn-down', 'DOWN');
+    bindBtn('btn-left', 'LEFT');
+    bindBtn('btn-right', 'RIGHT');
+}
+
+function isWall(r, c) {
+    if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return true;
+    return mapGrid[r][c] === 1;
+}
+
+function gameLoop(timestamp) {
+    let dt = (timestamp - lastTime) / 1000; 
+    lastTime = timestamp;
+    if (dt > 0.1) dt = 0.1; 
+
+    if (gameState === 'FIND_KEY' || gameState === 'RETURN_TO_PRINCESS') {
+        updateGhosts(dt);
+        checkCollisions(); 
+    }
+
+    if (gameState !== 'START' && gameState !== 'MATCHING_GAME') {
+        updateVisualInterpolation(dt);
+        drawAll();
+    }
+    
+    animationId = requestAnimationFrame(gameLoop);
+}
+
+function updateVisualInterpolation(dt) {
+    const speed = 15 * dt;
+    player.px += ((player.c * tileSize) - player.px) * speed;
+    player.py += ((player.r * tileSize) - player.py) * speed;
+    
+    ghosts.forEach(ghost => {
+        ghost.px += ((ghost.c * tileSize) - ghost.px) * speed;
+        ghost.py += ((ghost.r * tileSize) - ghost.py) * speed;
+    });
+}
+
+function updateGhosts(dt) {
+    ghosts.forEach(ghost => {
+        ghost.moveTimer += dt;
+        
+        if (ghost.moveTimer >= ghost.moveInterval) {
+            ghost.moveTimer = 0;
+            
+            let possibleDirs = [];
+            let oppositeDir = getOppositeDir(ghost.lastDir);
+
+            ['UP', 'DOWN', 'LEFT', 'RIGHT'].forEach(d => {
+                if (!isWall(ghost.r + DIRS[d].dr, ghost.c + DIRS[d].dc)) {
+                    possibleDirs.push(d);
+                }
+            });
+
+            if (possibleDirs.length > 0) {
+                if (possibleDirs.length > 1 && possibleDirs.includes(oppositeDir)) {
+                    possibleDirs = possibleDirs.filter(d => d !== oppositeDir);
+                }
+
+                // 限制難度最高到第 6 關的程度
+                let difficultyLevel = Math.min(level, 6);
+                let chaseProbability = Math.min(0.3 + (difficultyLevel * 0.05), 0.8);
+                let chosenDir = possibleDirs[0];
+
+                if (Math.random() < chaseProbability) {
+                    let minDistance = Infinity;
+                    possibleDirs.forEach(d => {
+                        let nextR = ghost.r + DIRS[d].dr;
+                        let nextC = ghost.c + DIRS[d].dc;
+                        let dist = Math.abs(nextR - player.r) + Math.abs(nextC - player.c);
+                        if (dist < minDistance) {
+                            minDistance = dist;
+                            chosenDir = d;
+                        }
+                    });
+                } else {
+                    chosenDir = possibleDirs[Math.floor(Math.random() * possibleDirs.length)];
+                }
+
+                ghost.r += DIRS[chosenDir].dr;
+                ghost.c += DIRS[chosenDir].dc;
+                ghost.lastDir = chosenDir;
+            }
+        }
+    });
+}
+
+function getOppositeDir(dir) {
+    if (dir === 'UP') return 'DOWN';
+    if (dir === 'DOWN') return 'UP';
+    if (dir === 'LEFT') return 'RIGHT';
+    if (dir === 'RIGHT') return 'LEFT';
+    return '';
+}
+
+function checkCollisions() {
+    const hitRadius = tileSize * 0.5; 
+
+    for (let ghost of ghosts) {
+        if (ghost.r === player.r && ghost.c === player.c) {
+            handleDeath();
+            return;
+        }
+        let dist = Math.hypot(player.px - ghost.px, player.py - ghost.py);
+        if (dist < hitRadius) {
+            handleDeath();
+            return;
+        }
+    }
+
+    if (gameState === 'FIND_KEY') {
+        for (let key of keys) {
+            if (key.active && player.r === key.r && player.c === key.c) {
+                pickUpKey(key);
+                return;
+            }
+        }
+    }
+    
+    if (gameState === 'RETURN_TO_PRINCESS') {
+        if (player.r === princess.r && player.c === princess.c) {
+            checkAnswer();
+            return;
+        }
+    }
+}
+
+function pickUpKey(key) {
+    hasKey = true;
+    currentKeyText = key.text;
+    key.active = false; 
+    keys.forEach(k => k.active = false);
+
+    gameState = 'RETURN_TO_PRINCESS';
+    updateObjectiveText();
+}
+
+async function fetchGeminiExplanation(sentence, correct, wrong) {
+    const prompt = `句子："${sentence}"。學生選了錯誤的 "${wrong}"，但正確答案是 "${correct}"。請用簡單、鼓勵的語氣（繁體中文，適合中一學生），用大約2到3句話解釋為什麼這裡要用 "${correct}"。`;
+
+    const payload = {
+        contents: [{ parts: [{ text: prompt }] }],
+        systemInstruction: { parts: [{ text: "You are a friendly English teacher for 7th grade students." }] }
+    };
+
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+
+    for (let i = 0; i < 5; i++) {
+        try {
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            if (!response.ok) throw new Error('API Error');
+            const data = await response.json();
+            return data.candidates[0].content.parts[0].text;
+        } catch (e) {
+            await new Promise(r => setTimeout(r, Math.pow(2, i) * 1000));
+        }
+    }
+    return `請記住正確答案是 "${correct}"。繼續加油喔！`;
+}
+
+function handleDeath() {
+    gameState = 'GAME_OVER';
+    lives--;
+    updateHUD();
+    document.getElementById('bottom-question-bar').classList.add('hidden');
+    
+    document.getElementById('ui-layer').classList.remove('hidden');
+    const resultScreen = document.getElementById('result-screen');
+    resultScreen.classList.remove('hidden');
+    resultScreen.classList.add('modal-animate');
+    
+    const btn = document.getElementById('restart-btn');
+    btn.classList.remove('hidden'); 
+    
+    if (lives > 0) {
+        document.getElementById('result-title').innerText = "Oh no! (哎呀！)";
+        document.getElementById('result-message').innerText = `You were caught by a ghost! You have ${lives} lives left.\n(被幽靈抓到了！你還有 ${lives} 次機會。)`;
+        btn.innerText = "Continue (繼續本關)";
+    } else {
+        document.getElementById('result-title').innerText = "Game Over (遊戲結束)";
+        document.getElementById('result-message').innerText = "You have no lives left.\n(你的生命值已耗盡。)";
+        btn.innerText = "Restart Game (重新開始)";
+    }
+}
+
+function checkAnswer() {
+    gameState = 'LEVEL_CLEAR';
+    document.getElementById('bottom-question-bar').classList.add('hidden');
+    document.getElementById('ui-layer').classList.remove('hidden');
+    
+    if (currentKeyText.toLowerCase() === currentQuestion.a.toLowerCase()) {
+        const resultScreen = document.getElementById('result-screen');
+        resultScreen.classList.remove('hidden');
+        resultScreen.classList.add('modal-animate');
+        
+        document.getElementById('result-title').innerText = "🎉 Princess Saved! (成功救出公主！)";
+        
+        let fullSentence = currentQuestion.q.replace(/_+/, `<span class='text-green-400 font-bold underline text-2xl px-1'>${currentQuestion.a}</span>`);
+        
+        document.getElementById('result-message').innerHTML = `Excellent! Let's review the sentence:<br><span class="text-sm text-gray-400">(太棒了！請閱讀完整句子，3秒後繼續)</span><br><br><div class="bg-gray-700 p-4 rounded-lg text-left leading-relaxed text-xl">${fullSentence}</div>`;
+        
+        const btn = document.getElementById('restart-btn');
+        btn.classList.add('hidden'); 
+        
+        setTimeout(() => {
+            if (level >= 8) {
+                // 通過 8 關，進入最終連線挑戰
+                resultScreen.classList.add('hidden');
+                initMatchingGame();
+            } else {
+                btn.innerText = "Next Level (下一關)";
+                btn.classList.remove('hidden'); 
+                
+                btn.onclick = () => {
+                    level++;
+                    resultScreen.classList.add('hidden');
+                    document.getElementById('ui-layer').classList.add('hidden');
+                    resetLevel(true);
+                    btn.onclick = null; 
+                };
+            }
+        }, 3000);
+        
+    } else {
+        const resultScreen = document.getElementById('result-screen');
+        resultScreen.classList.remove('hidden');
+        resultScreen.classList.add('modal-animate');
+        
+        lives--;
+        updateHUD();
+
+        document.getElementById('result-title').innerText = "❌ Rescue Failed! (救人失敗！)";
+        document.getElementById('result-message').innerText = `The key "${currentKeyText}" is wrong! The correct key is "${currentQuestion.a}".\n(寫著 "${currentKeyText}" 的鑰匙打不開牢門！正確答案是 "${currentQuestion.a}")\n\n✨ Calling the Genie Teacher for help... (正在呼叫精靈老師...)`;
+        
+        const btn = document.getElementById('restart-btn');
+        btn.classList.remove('hidden'); 
+        btn.disabled = true; 
+        btn.classList.add('opacity-50', 'cursor-not-allowed');
+        
+        const plainQuestion = currentQuestion.q.replace(/<[^>]*>?/gm, '');
+        fetchGeminiExplanation(plainQuestion, currentQuestion.a, currentKeyText).then(explanation => {
+            document.getElementById('result-message').innerText = `The key "${currentKeyText}" is wrong!\nThe correct key is "${currentQuestion.a}".\n\n💡 Teacher says (老師說):\n${explanation}`;
+            
+            btn.disabled = false;
+            btn.classList.remove('opacity-50', 'cursor-not-allowed');
+            
+            if (lives > 0) {
+                btn.innerText = "Try Again (再試一次)";
+                btn.onclick = () => {
+                    resultScreen.classList.add('hidden');
+                    document.getElementById('ui-layer').classList.add('hidden');
+                    resetLevel(false); 
+                    btn.onclick = null;
+                };
+            } else {
+                document.getElementById('result-title').innerText = "Game Over (遊戲結束)";
+                btn.innerText = "Restart Game (重新開始)";
+                btn.onclick = () => {
+                    resultScreen.classList.add('hidden');
+                    document.getElementById('ui-layer').classList.add('hidden');
+                    startNewGame();
+                    btn.onclick = null;
+                };
+            }
+        });
+    }
+}
+
+function drawAll() {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+            if (mapGrid[r][c] === 1) {
+                ctx.fillStyle = '#374151'; 
+                ctx.fillRect(c * tileSize, r * tileSize, tileSize, tileSize);
+                
+                ctx.strokeStyle = '#4b5563'; 
+                ctx.lineWidth = 2;
+                ctx.strokeRect(c * tileSize, r * tileSize, tileSize, tileSize);
+            }
+        }
+    }
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    if (gameState === 'FIND_KEY') {
+        keys.forEach(key => {
+            if (key.active) {
+                const cx = key.px + tileSize / 2;
+                const cy = key.py + tileSize / 2;
+                
+                ctx.font = `${tileSize * 0.5}px Arial`;
+                ctx.fillText('🗝️', cx, cy - tileSize * 0.1);
+                
+                ctx.font = `bold ${tileSize * 0.3}px Arial`;
+                ctx.fillStyle = 'white';
+                ctx.shadowColor = "black";
+                ctx.shadowBlur = 4;
+                ctx.lineWidth = 3;
+                ctx.strokeText(key.text, cx, cy + tileSize * 0.3);
+                ctx.fillText(key.text, cx, cy + tileSize * 0.3);
+                ctx.shadowBlur = 0; 
+            }
+        });
+    }
+
+    if (princess.active) {
+        const cx = princess.px + tileSize / 2;
+        const cy = princess.py + tileSize / 2;
+        
+        ctx.fillStyle = '#111827'; 
+        ctx.fillRect(princess.px + 2, princess.py + 2, tileSize - 4, tileSize - 4);
+        
+        ctx.font = `${tileSize * 0.6}px Arial`;
+        ctx.fillText('👸', cx, cy);
+        
+        ctx.strokeStyle = '#9ca3af'; 
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(princess.px + tileSize * 0.25, princess.py);
+        ctx.lineTo(princess.px + tileSize * 0.25, princess.py + tileSize);
+        ctx.moveTo(princess.px + tileSize * 0.5, princess.py);
+        ctx.lineTo(princess.px + tileSize * 0.5, princess.py + tileSize);
+        ctx.moveTo(princess.px + tileSize * 0.75, princess.py);
+        ctx.lineTo(princess.px + tileSize * 0.75, princess.py + tileSize);
+        ctx.stroke();
+    }
+
+    ctx.font = `${tileSize * 0.7}px Arial`;
+    ghosts.forEach(ghost => {
+        ctx.fillText('👻', ghost.px + tileSize / 2, ghost.py + tileSize / 2);
+    });
+
+    let drawPrince = true;
+    if (Date.now() < playerBlinkEndTime) {
+        ctx.fillStyle = 'rgba(255, 255, 0, 0.4)';
+        ctx.beginPath();
+        ctx.arc(player.px + tileSize / 2, player.py + tileSize / 2, tileSize * 0.8, 0, Math.PI * 2);
+        ctx.fill();
+        
+        if (Math.floor(Date.now() / 300) % 2 === 0) {
+            drawPrince = false;
+        }
+    }
+    
+    if (drawPrince) {
+        ctx.font = `${tileSize * 0.7}px Arial`;
+        ctx.fillText('🤴', player.px + tileSize / 2, player.py + tileSize / 2);
+    }
+    
+    if (hasKey) {
+        ctx.font = `${tileSize * 0.3}px Arial`;
+        ctx.fillText('🗝️', player.px + tileSize * 0.8, player.py + tileSize * 0.2);
+    }
+}
+</script>
+</body>
+</html>
